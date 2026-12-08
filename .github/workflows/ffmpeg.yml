@@ -46,6 +46,11 @@ jobs:
         timeout-minutes: 20
         run: |
           set -eu
+          # The runners' default mirror (listed in apt-mirrors.txt) can crawl; use the main Ubuntu archive.
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+          fi
+          grep -rh "^deb \|^URIs:" /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null || true
           retry="-o Acquire::Retries=5 -o Acquire::http::Timeout=30"
           sudo apt-get $retry update
           sudo apt-get $retry install -y --no-install-recommends ${{ matrix.packages }}
