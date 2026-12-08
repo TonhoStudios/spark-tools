@@ -22,8 +22,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Fails at once, before the builds, when the key cannot sign.
+  key:
+    name: Check the signing key
+    runs-on: ubuntu-latest
+    # The signing key is a secret of this environment, which only main can use.
+    environment: signing
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check the signing key
+        env:
+          SIGNING_KEY: ${{ secrets.TOOLS_SIGNING_KEY }}
+        run: |
+          set -eu
+          # The secret must be the private half of the key built into Spark.
+          [ -n "$SIGNING_KEY" ] || { echo "The signing key is not available to this job" >&2; exit 1; }
+          echo "$SIGNING_KEY" | openssl pkey -pubout > "$RUNNER_TEMP/public.pem"
+          if ! cmp -s "$RUNNER_TEMP/public.pem" keys/signing-key.pub.pem; then
+            echo "The signing key does not match keys/signing-key.pub.pem" >&2
+            exit 1
+          fi
+          echo "The signing key matches"
+
   build:
     name: Build ${{ matrix.target }}
+    needs: key
     strategy:
       fail-fast: true
       matrix:
@@ -69,6 +94,7 @@ jobs:
     name: Publish and sign
     needs: build
     runs-on: ubuntu-latest
+    environment: signing
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}

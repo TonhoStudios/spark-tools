@@ -57,7 +57,7 @@ workflow termina, o novo manifesto está na `main` e o Spark o encontra na próx
 
 ## A chave de assinatura
 
-- A chave privada é o secret `TOOLS_SIGNING_KEY` do repositório (Ed25519, PEM). Uma cópia fica
+- A chave privada é o secret `TOOLS_SIGNING_KEY` (Ed25519, PEM) do environment `signing`, que só workflows rodando a partir da `main` podem usar. O workflow a confere primeiro e para antes de compilar quando ela não corresponde à chave pública. Uma cópia fica
   guardada offline pelo mantenedor; ela nunca vai para o Git.
 - A chave pública é [`keys/signing-key.pub.pem`](keys/signing-key.pub.pem) e está embutida no
   Spark. O script de assinatura recusa um secret que não corresponda a ela.

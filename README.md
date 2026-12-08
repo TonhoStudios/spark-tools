@@ -57,7 +57,7 @@ the new manifest is on `main` and Spark picks it up on its next check.
 
 ## The signing key
 
-- The private key is the repository secret `TOOLS_SIGNING_KEY` (Ed25519, PEM). A copy is kept
+- The private key is the secret `TOOLS_SIGNING_KEY` (Ed25519, PEM) of the `signing` environment, which only workflows running from `main` can use. The workflow checks it first and stops before building when it does not match the public key. A copy is kept
   offline by the maintainer; it is never committed.
 - The public key is [`keys/signing-key.pub.pem`](keys/signing-key.pub.pem) and is built into Spark.
   The signing script refuses a secret that does not match it.
