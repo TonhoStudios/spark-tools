@@ -30,7 +30,7 @@ jobs:
     environment: signing
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check the signing key
         env:
@@ -64,7 +64,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install tools
         # A stuck package mirror must fail the run instead of holding it for hours.
@@ -101,7 +101,7 @@ jobs:
       TAG: ffmpeg-${{ inputs.version }}-${{ inputs.build }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Gather the builds
         uses: actions/download-artifact@v4
