@@ -34,7 +34,7 @@ jobs:
             packages: build-essential nasm pkg-config curl gnupg xz-utils
           - target: windows-x86_64
             runner: ubuntu-24.04
-            packages: build-essential nasm pkg-config curl gnupg xz-utils mingw-w64
+            packages: build-essential nasm pkg-config curl gnupg xz-utils gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -43,8 +43,12 @@ jobs:
 
       - name: Install tools
         # A stuck package mirror must fail the run instead of holding it for hours.
-        timeout-minutes: 10
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.packages }}
+        timeout-minutes: 20
+        run: |
+          set -eu
+          retry="-o Acquire::Retries=5 -o Acquire::http::Timeout=30"
+          sudo apt-get $retry update
+          sudo apt-get $retry install -y --no-install-recommends ${{ matrix.packages }}
 
       - name: Build FFmpeg
         run: bash ffmpeg/build.sh "${{ inputs.version }}" "${{ matrix.target }}" out
