@@ -1,0 +1,122 @@
+name: FFmpeg
+
+# Builds the small LGPL FFmpeg that Spark downloads on demand, publishes it in the release
+# ffmpeg-<version>-<build> and then signs and commits manifests/ffmpeg.json, which is what Spark reads
+# to find it. Spark picks up the new build on its next check, with no new Spark release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: FFmpeg version (a release of ffmpeg.org, for example 9.1)
+        required: true
+        default: '9.1'
+      build:
+        description: Build number for this version (raise it to publish the same version again)
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: manifests
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # The oldest supported Ubuntu, so the program runs on the same systems as Spark's AppImage.
+          - target: linux-x86_64
+            runner: ubuntu-22.04
+            packages: build-essential nasm pkg-config curl gnupg xz-utils
+          - target: windows-x86_64
+            runner: ubuntu-24.04
+            packages: build-essential nasm pkg-config curl gnupg xz-utils mingw-w64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.packages }}
+
+      - name: Build FFmpeg
+        run: bash ffmpeg/build.sh "${{ inputs.version }}" "${{ matrix.target }}" out
+
+      - name: Keep the result
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-${{ matrix.target }}
+          path: out/
+          if-no-files-found: error
+
+  publish:
+    name: Publish and sign
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ffmpeg-${{ inputs.version }}-${{ inputs.build }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Gather the builds
+        uses: actions/download-artifact@v4
+        with:
+          path: parts
+          merge-multiple: true
+
+      - name: Write the hashes
+        working-directory: parts
+        run: |
+          set -eu
+          ls -l
+          sha256sum ffmpeg-*.gz "ffmpeg-${{ inputs.version }}.tar.xz" > SHA256SUMS
+          sha256sum ffmpeg-*-linux-x86_64 ffmpeg-*-windows-x86_64.exe >> SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish the release
+        working-directory: parts
+        run: |
+          set -eu
+          cat > notes.md <<EOF
+          FFmpeg ${{ inputs.version }} for Spark's on-demand download, built by \`ffmpeg/build.sh\` (LGPL 2.1 or later, no GPL or non-free parts).
+
+          Spark finds this build through the signed \`manifests/ffmpeg.json\`, checks the SHA-256 of the \`.gz\` file for its system and of the program inside, and keeps the program in its data folder.
+          The FFmpeg source this was built from is attached (\`ffmpeg-${{ inputs.version }}.tar.xz\`, signed by the FFmpeg release key), with the license (\`COPYING.LGPLv2.1\`).
+          EOF
+          gh release create "$TAG" \
+            --title "FFmpeg ${{ inputs.version }} (build ${{ inputs.build }})" \
+            --notes-file notes.md \
+            ffmpeg-*.gz "ffmpeg-${{ inputs.version }}.tar.xz" COPYING.LGPLv2.1 SHA256SUMS
+
+      - name: Sign the manifest
+        env:
+          SIGNING_KEY: ${{ secrets.TOOLS_SIGNING_KEY }}
+        run: bash scripts/sign-manifest.sh ffmpeg "${{ inputs.version }}" "${{ inputs.build }}" "$TAG" parts manifests/ffmpeg.json
+
+      - name: Check the published files against the manifest
+        run: |
+          set -eu
+          bash scripts/verify-manifest.sh manifests/ffmpeg.json > /dev/null
+          for target in windows-x86_64 linux-x86_64; do
+            url="$(jq -r --arg t "$target" '.payload | fromjson | .assets[$t].url' manifests/ffmpeg.json)"
+            sha="$(jq -r --arg t "$target" '.payload | fromjson | .assets[$t].sha256' manifests/ffmpeg.json)"
+            curl -fsSL --retry 5 --retry-delay 5 -o download.gz "$url"
+            echo "$sha  download.gz" | sha256sum -c -
+          done
+          rm download.gz
+
+      - name: Commit the manifest
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifests/ffmpeg.json
+          git commit -m "ffmpeg: publish ${{ inputs.version }} build ${{ inputs.build }}"
+          git push

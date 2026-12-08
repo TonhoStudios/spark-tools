@@ -1,0 +1,8 @@
+# Private keys and build output never belong here.
+*.pem
+!keys/*.pub.pem
+*.key
+.env
+.env.*
+out/
+parts/
