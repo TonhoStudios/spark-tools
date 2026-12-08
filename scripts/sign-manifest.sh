@@ -17,7 +17,7 @@ TAG="$4"
 FILES="$5"
 MANIFEST="$6"
 : "${SIGNING_KEY:?SIGNING_KEY must hold the private key}"
-REPOSITORY="${GITHUB_REPOSITORY:-BadTonho/spark-tools}"
+REPOSITORY="${GITHUB_REPOSITORY:-TonhoStudios/spark-tools}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
 PREVIOUS=0
